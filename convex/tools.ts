@@ -66,7 +66,24 @@ export const remove = mutation({
   handler: async (ctx, { toolId }) => {
     const user = await requireUser(ctx);
     await getOwnTool(ctx, toolId, user);
-    // Task 4 adds: refuse while the tool has an approved loan.
+
+    const approved = await ctx.db
+      .query("loans")
+      .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "approved"))
+      .first();
+    if (approved !== null) {
+      throw new ConvexError("This tool has an approved loan. Mark it returned before deleting.");
+    }
+
+    // Answer open requests instead of leaving them pending on a missing tool.
+    const pending = await ctx.db
+      .query("loans")
+      .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "pending"))
+      .take(LIST_LIMIT);
+    for (const loan of pending) {
+      await ctx.db.patch("loans", loan._id, { status: "declined" });
+    }
+
     await ctx.db.delete("tools", toolId);
   },
 });

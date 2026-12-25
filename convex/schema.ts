@@ -4,6 +4,14 @@ import { categoryValidator, conditionValidator } from "./lib/tools";
 
 export const roleValidator = v.union(v.literal("user"), v.literal("admin"));
 
+// pending -> approved -> returned, or pending -> declined
+export const loanStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("declined"),
+  v.literal("returned"),
+);
+
 export default defineSchema({
   users: defineTable({
     // Clerk identity (issuer + subject). The only link to the Clerk account.
@@ -25,4 +33,17 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_category", ["category"]),
+
+  loans: defineTable({
+    toolId: v.id("tools"),
+    // The tool's owner, copied at request time so "incoming" is one index read.
+    ownerId: v.id("users"),
+    borrowerId: v.id("users"),
+    startDate: v.string(), // "YYYY-MM-DD", included
+    endDate: v.string(), // "YYYY-MM-DD", included
+    status: loanStatusValidator,
+  })
+    .index("by_tool_status", ["toolId", "status"])
+    .index("by_owner", ["ownerId"])
+    .index("by_borrower", ["borrowerId"]),
 });
