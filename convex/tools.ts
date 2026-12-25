@@ -157,20 +157,25 @@ export const list = query({
 
 /** The signed-in user's own listings. */
 export const mine = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { today: v.string() },
+  handler: async (ctx, { today }) => {
     const user = await requireUser(ctx);
-    const tools = await ctx.db
-      .query("tools")
-      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
-      .order("desc")
-      .take(LIST_LIMIT);
+    assertIsoDate(today, "Today");
+    const [tools, out] = await Promise.all([
+      ctx.db
+        .query("tools")
+        .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+        .order("desc")
+        .take(LIST_LIMIT),
+      toolsOutOnLoan(ctx, today),
+    ]);
     return tools.map((t) => ({
       _id: t._id,
       name: t.name,
       description: t.description,
       category: t.category,
       condition: t.condition,
+      available: !out.has(t._id),
     }));
   },
 });

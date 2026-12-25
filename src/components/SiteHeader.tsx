@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useStoreUser } from "@/lib/useStoreUser";
 
-const NAV = [{ href: "/tools", label: "Tools" }];
+const NAV = [
+  { href: "/tools", label: "Tools" },
+  { href: "/dashboard", label: "Dashboard" },
+];
 
 export function SiteHeader() {
   useStoreUser();
