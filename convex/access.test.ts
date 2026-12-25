@@ -58,8 +58,35 @@ describe("access rules", () => {
 
   test("signed-out callers are refused", async () => {
     const { t } = setup();
-    await expect(t.query(api.tools.list, {})).rejects.toThrow("You must be signed in.");
+    await expect(t.query(api.tools.list, { today: "2027-01-01" })).rejects.toThrow("You must be signed in.");
     await expect(t.mutation(api.tools.create, drill)).rejects.toThrow("You must be signed in.");
+  });
+
+  test("signed out, the public list sends only name and category", async () => {
+    const { t, signIn } = setup();
+    const ann = await signIn("Ann");
+    const ben = await signIn("Ben");
+    await ann.mutation(api.tools.create, drill);
+    const tentId = await ann.mutation(api.tools.create, {
+      ...drill,
+      name: "Tent",
+      category: "camping",
+    });
+    const loanId = await ben.mutation(api.loans.request, {
+      toolId: tentId,
+      startDate: "2027-01-01",
+      endDate: "2027-01-03",
+    });
+    await ann.mutation(api.loans.approve, { loanId });
+
+    // Exactly these keys and values: no ids, owners, descriptions or dates.
+    // The tent is out on loan today, so it isn't listed.
+    expect(await t.query(api.tools.listPublic, { today: "2027-01-01" })).toStrictEqual([
+      { name: "Cordless drill", category: "power_tools" },
+    ]);
+    // Once it's marked returned, it's listed again.
+    await ann.mutation(api.loans.markReturned, { loanId });
+    expect(await t.query(api.tools.listPublic, { today: "2027-01-01" })).toHaveLength(2);
   });
 
   test("only the owner can edit or delete a tool", async () => {
@@ -76,7 +103,7 @@ describe("access rules", () => {
     );
 
     await ann.mutation(api.tools.update, { toolId, ...drill, name: "Drill" });
-    const [tool] = await ben.query(api.tools.list, {});
+    const [tool] = await ben.query(api.tools.list, { today: "2027-01-01" });
     expect(tool).toMatchObject({ name: "Drill", ownerFirstName: "Ann", isMine: false });
   });
 

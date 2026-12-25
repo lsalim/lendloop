@@ -17,6 +17,11 @@ export function assertIsoDate(value: string, field: string) {
   if (!ok) throw new ConvexError(`${field} must be a date like 2027-01-31.`);
 }
 
+/** The date `days` after (or before, if negative) a "YYYY-MM-DD" date. */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Number of days in the range, both ends included. */
 export function daysInRange(start: string, end: string): number {
   const ms = Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`);

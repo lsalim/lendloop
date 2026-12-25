@@ -2,7 +2,14 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireUser } from "./lib/auth";
-import { assertIsoDate, daysInRange, MAX_LOAN_DAYS, rangesOverlap, todayUtc } from "./lib/dates";
+import {
+  addDays,
+  assertIsoDate,
+  daysInRange,
+  MAX_LOAN_DAYS,
+  rangesOverlap,
+  todayUtc,
+} from "./lib/dates";
 
 const LIST_LIMIT = 100;
 // Approved, not-yet-returned loans on one tool can't overlap, so there are few.
@@ -60,7 +67,10 @@ export const request = mutation({
 
     assertIsoDate(startDate, "Start date");
     assertIsoDate(endDate, "End date");
-    if (startDate < todayUtc()) throw new ConvexError("Start date can't be in the past.");
+    // One day of slack: "today" in the borrower's time zone can be yesterday in UTC.
+    if (startDate < addDays(todayUtc(), -1)) {
+      throw new ConvexError("Start date can't be in the past.");
+    }
     if (endDate < startDate) throw new ConvexError("End date must be on or after the start date.");
     if (daysInRange(startDate, endDate) > MAX_LOAN_DAYS) {
       throw new ConvexError(`A loan can be at most ${MAX_LOAN_DAYS} days.`);

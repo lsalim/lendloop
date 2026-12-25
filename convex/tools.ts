@@ -1,7 +1,8 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireUser } from "./lib/auth";
+import { assertIsoDate } from "./lib/dates";
 import {
   categoryValidator,
   conditionValidator,
@@ -10,6 +11,8 @@ import {
 } from "./lib/tools";
 
 const LIST_LIMIT = 100;
+// Approved, not-yet-returned loans: few at any time.
+const APPROVED_LIMIT = 500;
 
 const toolFields = {
   name: v.string(),
@@ -88,11 +91,44 @@ export const remove = mutation({
   },
 });
 
+/**
+ * Tools that are out right now: an approved loan has started and hasn't been
+ * marked returned. A late tool stays here until it is returned.
+ * `today` comes from the client, since queries shouldn't read the clock.
+ */
+async function toolsOutOnLoan(ctx: QueryCtx, today: string) {
+  const approved = await ctx.db
+    .query("loans")
+    .withIndex("by_status_end", (q) => q.eq("status", "approved"))
+    .take(APPROVED_LIMIT);
+  return new Set(approved.filter((l) => l.startDate <= today).map((l) => l.toolId));
+}
+
+/**
+ * For signed-out visitors: tools available now, name and category only.
+ * No ids, owners, descriptions or dates leave the server.
+ */
+export const listPublic = query({
+  args: { today: v.string() },
+  handler: async (ctx, { today }) => {
+    assertIsoDate(today, "Today");
+    const [tools, out] = await Promise.all([
+      ctx.db.query("tools").order("desc").take(LIST_LIMIT),
+      toolsOutOnLoan(ctx, today),
+    ]);
+    return tools
+      .filter((t) => !out.has(t._id))
+      .map((t) => ({ name: t.name, category: t.category }));
+  },
+});
+
 /** All tools for signed-in users, newest first, optionally one category. */
 export const list = query({
-  args: { category: v.optional(categoryValidator) },
-  handler: async (ctx, { category }) => {
+  args: { category: v.optional(categoryValidator), today: v.string() },
+  handler: async (ctx, { category, today }) => {
     const user = await requireUser(ctx);
+    assertIsoDate(today, "Today");
+    const out = await toolsOutOnLoan(ctx, today);
     const tools = category
       ? await ctx.db
           .query("tools")
@@ -114,6 +150,7 @@ export const list = query({
       condition: t.condition,
       ownerFirstName: firstNames.get(t.ownerId)!,
       isMine: t.ownerId === user._id,
+      available: !out.has(t._id),
     }));
   },
 });

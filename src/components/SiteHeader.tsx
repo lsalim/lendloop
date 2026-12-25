@@ -2,10 +2,14 @@
 
 import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useStoreUser } from "@/lib/useStoreUser";
+
+const NAV = [{ href: "/tools", label: "Tools" }];
 
 export function SiteHeader() {
   useStoreUser();
+  const pathname = usePathname();
 
   return (
     <header className="border-b border-line">
@@ -27,7 +31,24 @@ export function SiteHeader() {
             </SignInButton>
           </Show>
           <Show when="signed-in">
-            <UserButton />
+            <nav aria-label="Main" className="flex flex-wrap items-center gap-7">
+              {NAV.map(({ href, label }) => {
+                const current = pathname === href;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={current ? "page" : undefined}
+                    className={`inline-flex min-h-11 items-center ${
+                      current ? "font-semibold text-brand underline" : "text-ink hover:text-brand"
+                    }`}
+                  >
+                    {label}
+                  </Link>
+                );
+              })}
+              <UserButton />
+            </nav>
           </Show>
         </div>
       </div>
