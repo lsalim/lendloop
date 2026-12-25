@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Colors and fonts from the LendLoop design canvas */
+@theme inline {
+  --color-ink: #17211e;
+  --color-muted: #4c5b56;
+  --color-line: #dfe5e3;
+  --color-border: #83918c;
+  --color-surface: #f1f5f3;
+  --color-brand: #0b5d51;
+  --color-brand-dark: #073f37;
+  --color-brand-soft: #dcebe6;
+  --color-warn: #8a4b08;
+  --color-danger: #a3271c;
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-space-grotesk);
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+}
