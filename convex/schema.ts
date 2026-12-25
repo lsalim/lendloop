@@ -20,6 +20,8 @@ export default defineSchema({
     firstName: v.string(),
     email: v.string(),
     role: roleValidator,
+    // Set by an admin. Shown as a "Trusted Lender" badge on this user's tools.
+    trusted: v.optional(v.boolean()),
   })
     .index("by_token", ["tokenIdentifier"])
     .index("by_email", ["email"]),

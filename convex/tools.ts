@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireUser } from "./lib/auth";
 import { assertIsoDate } from "./lib/dates";
+import { deleteTool } from "./lib/deleteTool";
 import {
   categoryValidator,
   conditionValidator,
@@ -78,16 +79,7 @@ export const remove = mutation({
       throw new ConvexError("This tool has an approved loan. Mark it returned before deleting.");
     }
 
-    // Answer open requests instead of leaving them pending on a missing tool.
-    const pending = await ctx.db
-      .query("loans")
-      .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "pending"))
-      .take(LIST_LIMIT);
-    for (const loan of pending) {
-      await ctx.db.patch("loans", loan._id, { status: "declined" });
-    }
-
-    await ctx.db.delete("tools", toolId);
+    await deleteTool(ctx, toolId);
   },
 });
 
@@ -137,10 +129,10 @@ export const list = query({
           .take(LIST_LIMIT)
       : await ctx.db.query("tools").order("desc").take(LIST_LIMIT);
 
-    // Owners: first name only.
+    // Owners: first name and Trusted Lender badge only.
     const ownerIds = [...new Set(tools.map((t) => t.ownerId))];
     const owners = await Promise.all(ownerIds.map((id) => ctx.db.get("users", id)));
-    const firstNames = new Map(ownerIds.map((id, i) => [id, owners[i]?.firstName ?? "Unknown"]));
+    const ownerById = new Map(ownerIds.map((id, i) => [id, owners[i]]));
 
     return tools.map((t) => ({
       _id: t._id,
@@ -148,7 +140,8 @@ export const list = query({
       description: t.description,
       category: t.category,
       condition: t.condition,
-      ownerFirstName: firstNames.get(t.ownerId)!,
+      ownerFirstName: ownerById.get(t.ownerId)?.firstName ?? "Unknown",
+      ownerTrusted: ownerById.get(t.ownerId)?.trusted === true,
       isMine: t.ownerId === user._id,
       available: !out.has(t._id),
     }));

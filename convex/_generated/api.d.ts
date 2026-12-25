@@ -8,8 +8,10 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
+import type * as lib_deleteTool from "../lib/deleteTool.js";
 import type * as lib_tools from "../lib/tools.js";
 import type * as loans from "../loans.js";
 import type * as tools from "../tools.js";
@@ -22,8 +24,10 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   "lib/auth": typeof lib_auth;
   "lib/dates": typeof lib_dates;
+  "lib/deleteTool": typeof lib_deleteTool;
   "lib/tools": typeof lib_tools;
   loans: typeof loans;
   tools: typeof tools;

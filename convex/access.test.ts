@@ -202,4 +202,30 @@ describe("access rules", () => {
     await ann.mutation(api.loans.markReturned, { loanId: bens });
     await ann.mutation(api.loans.approve, { loanId: cats });
   });
+  test("admin functions refuse normal users", async () => {
+    const { t, signIn } = setup();
+    const ann = await signIn("Ann");
+    const ben = await signIn("Ben");
+    const toolId = await ann.mutation(api.tools.create, drill);
+    const annId = (await ann.query(api.users.me, {}))!._id;
+
+    // Ben is a normal user: every admin function refuses him.
+    await expect(ben.query(api.admin.listTools, {})).rejects.toThrow("Admins only.");
+    await expect(ben.query(api.admin.listLoans, {})).rejects.toThrow("Admins only.");
+    await expect(ben.mutation(api.admin.removeTool, { toolId })).rejects.toThrow("Admins only.");
+    await expect(
+      ben.mutation(api.admin.setTrusted, { userId: annId, trusted: true }),
+    ).rejects.toThrow("Admins only.");
+    // Signed out: refused too.
+    await expect(t.query(api.admin.listLoans, {})).rejects.toThrow("You must be signed in.");
+
+    // Made admin from the CLI, Ben can use them.
+    await t.mutation(internal.users.setRole, { email: "ben@test.local", role: "admin" });
+    await ben.mutation(api.admin.setTrusted, { userId: annId, trusted: true });
+    expect(await ann.query(api.tools.list, { today: "2027-01-01" })).toMatchObject([
+      { name: "Cordless drill", ownerTrusted: true },
+    ]);
+    await ben.mutation(api.admin.removeTool, { toolId });
+    expect(await ben.query(api.admin.listTools, {})).toEqual([]);
+  });
 });

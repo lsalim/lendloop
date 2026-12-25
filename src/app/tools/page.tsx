@@ -102,7 +102,14 @@ function ToolList() {
               <div className="text-sm text-muted">
                 {CATEGORY_LABELS[tool.category]} · {CONDITION_LABELS[tool.condition]}
               </div>
-              <div className="text-sm">{tool.isMine ? "You" : tool.ownerFirstName}</div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>{tool.isMine ? "You" : tool.ownerFirstName}</span>
+                {tool.ownerTrusted && (
+                  <span className="rounded bg-brand-soft px-2 py-0.5 font-medium text-brand">
+                    Trusted Lender
+                  </span>
+                )}
+              </div>
               {tool.isMine ? null : tool.available ? (
                 <button
                   type="button"

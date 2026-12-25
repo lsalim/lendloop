@@ -1,8 +1,10 @@
 "use client";
 
 import { Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { api } from "../../convex/_generated/api";
 import { useStoreUser } from "@/lib/useStoreUser";
 
 const NAV = [
@@ -13,6 +15,10 @@ const NAV = [
 export function SiteHeader() {
   useStoreUser();
   const pathname = usePathname();
+  // null when signed out. Only decides whether to show the link: Convex checks
+  // the role again in every admin function.
+  const me = useQuery(api.users.me);
+  const nav = me?.role === "admin" ? [...NAV, { href: "/admin", label: "Admin" }] : NAV;
 
   return (
     <header className="border-b border-line">
@@ -35,7 +41,7 @@ export function SiteHeader() {
           </Show>
           <Show when="signed-in">
             <nav aria-label="Main" className="flex flex-wrap items-center gap-7">
-              {NAV.map(({ href, label }) => {
+              {nav.map(({ href, label }) => {
                 const current = pathname === href;
                 return (
                   <Link
