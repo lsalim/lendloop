@@ -30,9 +30,27 @@ n8n_import() {
     rm -f "$f"; exit $status' "$1"
 }
 
+# Where n8n, inside Docker, reaches Convex's HTTP routes: the site URL that
+# `npx convex dev` wrote to .env.local, with 127.0.0.1 or localhost swapped for
+# host.docker.internal. Set CONVEX_SITE_URL_FOR_N8N to use another address.
+convex_site_url_for_n8n() {
+  local url=${CONVEX_SITE_URL_FOR_N8N:-}
+  if [[ -z "$url" ]]; then
+    url=$(grep -E '^NEXT_PUBLIC_CONVEX_SITE_URL=' .env.local 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"' || true)
+    url=${url/127.0.0.1/host.docker.internal}
+    url=${url/localhost/host.docker.internal}
+  fi
+  if [[ ! "$url" =~ ^https?://[^#[:space:]]+$ ]]; then
+    echo "No NEXT_PUBLIC_CONVEX_SITE_URL in .env.local. Run npx convex dev first." >&2
+    exit 1
+  fi
+  printf '%s' "${url%/}"
+}
+
 # Read first: a failure here stops the script (set -e) before anything is imported.
 convex_to_n8n=$(convex_env CONVEX_TO_N8N_SECRET)
 n8n_to_convex=$(convex_env N8N_TO_CONVEX_SECRET)
+site_url=$(convex_site_url_for_n8n)
 
 echo "Importing credentials..."
 n8n_import import:credentials <<JSON
@@ -49,9 +67,11 @@ n8n_import import:credentials <<JSON
 }]
 JSON
 
+# The workflow files use http://host.docker.internal:3211, the default local
+# address; each import swaps in this deployment's address.
 for file in n8n/workflows/*.json; do
-  echo "Importing $file..."
-  n8n_import import:workflow < "$file"
+  echo "Importing $file (Convex at $site_url)..."
+  sed "s#http://host.docker.internal:3211#$site_url#g" "$file" | n8n_import import:workflow
 done
 
 for id in "${WORKFLOW_IDS[@]}"; do
