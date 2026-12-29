@@ -1,0 +1,29 @@
+# n8n for local development: docker compose up -d, then http://localhost:5678
+#
+# Convex runs locally too (npx convex dev), because a cloud deployment can't
+# reach n8n on localhost:
+#   Convex -> n8n:  http://localhost:5678/webhook/...      (from your machine)
+#   n8n -> Convex:  http://host.docker.internal:3211/...   (from the container)
+#
+# No secrets here. The HMAC secrets live in Convex env variables and in n8n
+# credentials (created in the n8n UI from `npx convex env get ...`).
+services:
+  n8n:
+    image: n8nio/n8n:3.7.6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # this machine only
+    environment:
+      - GENERIC_TIMEZONE=UTC # loan dates are UTC days in Convex too
+      - TZ=UTC
+      - N8N_SECURE_COOKIE=false # plain http on localhost; never in production
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - WEBHOOK_URL=http://localhost:5678/
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Linux; Docker Desktop has it already
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:
