@@ -44,6 +44,15 @@ export default defineSchema({
     startDate: v.string(), // "YYYY-MM-DD", included
     endDate: v.string(), // "YYYY-MM-DD", included
     status: loanStatusValidator,
+    // Set when a notification still failed after its retries (task 10).
+    notifyFailure: v.optional(
+      v.object({
+        event: v.string(),
+        error: v.string(),
+        attempts: v.number(),
+        failedAt: v.number(),
+      }),
+    ),
   })
     .index("by_tool_status", ["toolId", "status"])
     .index("by_owner", ["ownerId"])

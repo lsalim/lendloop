@@ -32,6 +32,7 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly CLERK_JWT_ISSUER_DOMAIN: string;
   readonly CONVEX_TO_N8N_SECRET: string;
+  readonly N8N_LOAN_EVENTS_URL: string;
   readonly N8N_TO_CONVEX_SECRET: string;
 };
 

@@ -6,7 +6,7 @@
 #   n8n -> Convex:  http://host.docker.internal:3211/...   (from the container)
 #
 # No secrets here. The HMAC secrets live in Convex env variables and in n8n
-# credentials (created in the n8n UI from `npx convex env get ...`).
+# credentials; ./scripts/n8n-setup.sh copies them across and loads the workflows.
 services:
   n8n:
     image: n8nio/n8n:3.7.6

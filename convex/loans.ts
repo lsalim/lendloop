@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireUser } from "./lib/auth";
+import { queueLoanEvent } from "./lib/notify";
 import {
   addDays,
   assertIsoDate,
@@ -88,14 +89,10 @@ export const request = mutation({
     const conflict = await dateConflict(ctx, toolId, { startDate, endDate });
     if (conflict) throw new ConvexError(conflict);
 
-    return await ctx.db.insert("loans", {
-      toolId,
-      ownerId: tool.ownerId,
-      borrowerId: user._id,
-      startDate,
-      endDate,
-      status: "pending",
-    });
+    const loan = { toolId, ownerId: tool.ownerId, borrowerId: user._id, startDate, endDate };
+    const loanId = await ctx.db.insert("loans", { ...loan, status: "pending" });
+    await queueLoanEvent(ctx, { _id: loanId, ...loan }, "loan.requested");
+    return loanId;
   },
 });
 
@@ -114,6 +111,7 @@ export const approve = mutation({
     if (conflict) throw new ConvexError(conflict);
 
     await ctx.db.patch("loans", loanId, { status: "approved" });
+    await queueLoanEvent(ctx, loan, "loan.approved");
   },
 });
 
@@ -124,6 +122,7 @@ export const decline = mutation({
     const loan = await getLoanAsOwner(ctx, loanId, user);
     assertStatus(loan, "pending", "decline");
     await ctx.db.patch("loans", loanId, { status: "declined" });
+    await queueLoanEvent(ctx, loan, "loan.declined");
   },
 });
 
@@ -134,6 +133,7 @@ export const markReturned = mutation({
     const loan = await getLoanAsOwner(ctx, loanId, user);
     assertStatus(loan, "approved", "mark returned");
     await ctx.db.patch("loans", loanId, { status: "returned" });
+    await queueLoanEvent(ctx, loan, "loan.returned");
   },
 });
 

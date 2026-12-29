@@ -10,6 +10,9 @@ const app = defineApp({
     CONVEX_TO_N8N_SECRET: v.string(),
     // and checks what n8n sends to Convex with this one:
     N8N_TO_CONVEX_SECRET: v.string(),
+    // n8n webhook for loan events (workflow 1), e.g.
+    // http://localhost:5678/webhook/lendloop-loan-events
+    N8N_LOAN_EVENTS_URL: v.string(),
   },
 });
 

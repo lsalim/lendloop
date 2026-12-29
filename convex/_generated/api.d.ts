@@ -14,8 +14,10 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_deleteTool from "../lib/deleteTool.js";
 import type * as lib_hmac from "../lib/hmac.js";
+import type * as lib_notify from "../lib/notify.js";
 import type * as lib_tools from "../lib/tools.js";
 import type * as loans from "../loans.js";
+import type * as notifications from "../notifications.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -32,8 +34,10 @@ declare const fullApi: ApiFromModules<{
   "lib/dates": typeof lib_dates;
   "lib/deleteTool": typeof lib_deleteTool;
   "lib/hmac": typeof lib_hmac;
+  "lib/notify": typeof lib_notify;
   "lib/tools": typeof lib_tools;
   loans: typeof loans;
+  notifications: typeof notifications;
   tools: typeof tools;
   users: typeof users;
 }>;
