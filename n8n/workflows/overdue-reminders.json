@@ -1,0 +1,469 @@
+{
+  "id": "LendLoopOverdue1",
+  "name": "LendLoop 2: daily overdue reminders",
+  "active": false,
+  "nodes": [
+    {
+      "id": "c1d2e3f4-0001-4a5b-8c6d-000000000001",
+      "name": "Every day at 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c1d2e3f4-0002-4a5b-8c6d-000000000002",
+      "name": "Run now (manual test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c1d2e3f4-0003-4a5b-8c6d-000000000003",
+      "name": "Settings and timestamp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "convexSiteUrl",
+              "name": "convexSiteUrl",
+              "value": "http://host.docker.internal:3211",
+              "type": "string"
+            },
+            {
+              "id": "path",
+              "name": "path",
+              "value": "/n8n/overdue",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "value": "={{ Math.floor($now.toSeconds()).toString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "notes": "Convex site URL as seen from the n8n container (npx convex dev serves it on port 3211)."
+    },
+    {
+      "id": "c1d2e3f4-0004-4a5b-8c6d-000000000004",
+      "name": "Sign GET (timestamp + path)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.timestamp }}.{{ $json.path }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2Chmac1",
+          "name": "LendLoop: n8n to Convex secret"
+        }
+      }
+    },
+    {
+      "id": "c1d2e3f4-0005-4a5b-8c6d-000000000005",
+      "name": "Get overdue loans",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.convexSiteUrl }}{{ $json.path }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Convex returns late loans not yet reminded today. Retry On Fail: 3 tries."
+    },
+    {
+      "id": "c1d2e3f4-0006-4a5b-8c6d-000000000006",
+      "name": "One item per loan",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        900,
+        100
+      ],
+      "parameters": {
+        "fieldToSplitOut": "reminders",
+        "include": "noOtherFields",
+        "options": {}
+      },
+      "notes": "No late loans: no items, and the run stops here."
+    },
+    {
+      "id": "c1d2e3f4-0007-4a5b-8c6d-000000000007",
+      "name": "Reminder key (loanId + date)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        100
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "payload",
+              "name": "payload",
+              "value": "={{ JSON.stringify({ loanId: $json.loanId, date: $json.date }) }}",
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "name": "url",
+              "value": "={{ $('Settings and timestamp').first().json.convexSiteUrl }}/n8n/reminders",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "value": "={{ Math.floor($now.toSeconds()).toString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "c1d2e3f4-0008-4a5b-8c6d-000000000008",
+      "name": "Sign POST (timestamp + body)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        100
+      ],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.timestamp }}.{{ $json.payload }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2Chmac1",
+          "name": "LendLoop: n8n to Convex secret"
+        }
+      }
+    },
+    {
+      "id": "c1d2e3f4-0009-4a5b-8c6d-000000000009",
+      "name": "Save reminder in Convex",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {}
+      },
+      "notes": "Saved first, sent second: Convex answers created=false if this loan was already reminded today, so a retry or a second run sends nothing. Retry On Fail: 3 tries."
+    },
+    {
+      "id": "c1d2e3f4-0010-4a5b-8c6d-000000000010",
+      "name": "First reminder today?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "created",
+              "leftValue": "={{ $json.created }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1d2e3f4-0011-4a5b-8c6d-000000000011",
+      "name": "Reminder (mock email)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "channel",
+              "name": "channel",
+              "value": "email (mock: logged, not sent)",
+              "type": "string"
+            },
+            {
+              "id": "to",
+              "name": "to",
+              "value": "={{ $('One item per loan').item.json.recipient.firstName }} <{{ $('One item per loan').item.json.recipient.email }}>",
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "name": "subject",
+              "value": "=Please return the {{ $('One item per loan').item.json.toolName }}",
+              "type": "string"
+            },
+            {
+              "id": "text",
+              "name": "text",
+              "value": "=Hi {{ $('One item per loan').item.json.recipient.firstName }}, the {{ $('One item per loan').item.json.toolName }} you borrowed ({{ $('One item per loan').item.json.startDate }} to {{ $('One item per loan').item.json.endDate }}) was due back on {{ $('One item per loan').item.json.endDate }}. Please return it to its owner.",
+              "type": "string"
+            },
+            {
+              "id": "event",
+              "name": "event",
+              "value": "={{ $('One item per loan').item.json.event }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "notes": "The brief allows mocked notifications: this item is the 'email', visible in the execution log."
+    },
+    {
+      "id": "c1d2e3f4-0012-4a5b-8c6d-000000000012",
+      "name": "Already reminded today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        200
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Every day at 09:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Settings and timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual test)": {
+      "main": [
+        [
+          {
+            "node": "Settings and timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings and timestamp": {
+      "main": [
+        [
+          {
+            "node": "Sign GET (timestamp + path)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign GET (timestamp + path)": {
+      "main": [
+        [
+          {
+            "node": "Get overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get overdue loans": {
+      "main": [
+        [
+          {
+            "node": "One item per loan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per loan": {
+      "main": [
+        [
+          {
+            "node": "Reminder key (loanId + date)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder key (loanId + date)": {
+      "main": [
+        [
+          {
+            "node": "Sign POST (timestamp + body)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign POST (timestamp + body)": {
+      "main": [
+        [
+          {
+            "node": "Save reminder in Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save reminder in Convex": {
+      "main": [
+        [
+          {
+            "node": "First reminder today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First reminder today?": {
+      "main": [
+        [
+          {
+            "node": "Reminder (mock email)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already reminded today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -58,4 +58,13 @@ export default defineSchema({
     .index("by_owner", ["ownerId"])
     .index("by_borrower", ["borrowerId"])
     .index("by_status_end", ["status", "endDate"]),
+
+  // One row per overdue reminder. The key is loanId + date (a UTC day): the
+  // reminder mutation looks it up first and changes nothing if it exists, so
+  // a loan gets at most one reminder a day however often n8n runs.
+  reminders: defineTable({
+    loanId: v.id("loans"),
+    date: v.string(), // "YYYY-MM-DD"
+    sentAt: v.number(),
+  }).index("by_loan_date", ["loanId", "date"]),
 });

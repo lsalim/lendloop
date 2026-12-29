@@ -18,6 +18,7 @@ import type * as lib_notify from "../lib/notify.js";
 import type * as lib_tools from "../lib/tools.js";
 import type * as loans from "../loans.js";
 import type * as notifications from "../notifications.js";
+import type * as reminders from "../reminders.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -38,6 +39,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tools": typeof lib_tools;
   loans: typeof loans;
   notifications: typeof notifications;
+  reminders: typeof reminders;
   tools: typeof tools;
   users: typeof users;
 }>;

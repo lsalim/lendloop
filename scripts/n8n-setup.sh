@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-WORKFLOW_IDS=(LendLoopLoanEvts)
+WORKFLOW_IDS=(LendLoopLoanEvts LendLoopOverdue1)
 
 convex_env() {
   local value
@@ -31,6 +31,7 @@ n8n_import() {
 
 # Read first: a failure here stops the script (set -e) before anything is imported.
 convex_to_n8n=$(convex_env CONVEX_TO_N8N_SECRET)
+n8n_to_convex=$(convex_env N8N_TO_CONVEX_SECRET)
 
 echo "Importing credentials..."
 n8n_import import:credentials <<JSON
@@ -39,6 +40,11 @@ n8n_import import:credentials <<JSON
   "name": "LendLoop: Convex to n8n secret",
   "type": "crypto",
   "data": { "hmacSecret": "$convex_to_n8n" }
+}, {
+  "id": "lendloopN2Chmac1",
+  "name": "LendLoop: n8n to Convex secret",
+  "type": "crypto",
+  "data": { "hmacSecret": "$n8n_to_convex" }
 }]
 JSON
 

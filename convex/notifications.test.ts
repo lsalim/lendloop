@@ -55,6 +55,12 @@ function setup() {
 const drill = { name: "Cordless drill", description: "18V", category: "power_tools", condition: "good" } as const;
 const dates = { startDate: "2027-01-05", endDate: "2027-01-07" };
 const bodies = () => sent.map((s) => JSON.parse(s.body));
+// Notifications queued together are sent side by side, so they can reach n8n
+// in any order (each one stands alone). Compare as sorted lists.
+const whoGotWhat = () =>
+  bodies()
+    .map((b) => `${b.event} -> ${b.recipient.firstName}`)
+    .sort();
 
 async function annLendsToBen() {
   const { t, signIn, deliver } = setup();
@@ -106,12 +112,12 @@ describe("loan notifications to n8n", () => {
     await ann.mutation(api.loans.decline, { loanId: secondId });
     await deliver();
 
-    expect(bodies().map((b) => [b.event, b.recipient.firstName])).toEqual([
-      ["loan.requested", "Ann"],
-      ["loan.approved", "Ben"],
-      ["loan.returned", "Ben"],
-      ["loan.requested", "Ann"],
-      ["loan.declined", "Ben"],
+    expect(whoGotWhat()).toEqual([
+      "loan.approved -> Ben",
+      "loan.declined -> Ben",
+      "loan.requested -> Ann",
+      "loan.requested -> Ann",
+      "loan.returned -> Ben",
     ]);
   });
 
@@ -120,11 +126,14 @@ describe("loan notifications to n8n", () => {
     await ann.mutation(api.tools.remove, { toolId });
     await deliver();
 
-    expect(bodies().at(-1)).toMatchObject({
-      event: "loan.declined",
-      toolName: "Cordless drill",
-      recipient: { firstName: "Ben" },
-    });
+    expect(bodies()).toContainEqual(
+      expect.objectContaining({
+        event: "loan.declined",
+        toolName: "Cordless drill",
+        recipient: { firstName: "Ben", email: "ben@test.local" },
+      }),
+    );
+    expect(whoGotWhat()).toEqual(["loan.declined -> Ben", "loan.requested -> Ann"]);
   });
 
   test("a refused change sends nothing", async () => {
