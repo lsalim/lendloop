@@ -1,0 +1,99 @@
+{
+  "id": "LendLoopErrors01",
+  "name": "LendLoop 3: error alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "e1f2a3b4-0001-4c5d-8e6f-000000000001",
+      "name": "When a LendLoop workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {},
+      "notes": "Workflows 1 and 2 name this one as their error workflow (Settings > Error workflow). n8n runs it for failed automatic runs (webhook, schedule, CLI), not for runs started from the editor."
+    },
+    {
+      "id": "e1f2a3b4-0002-4c5d-8e6f-000000000002",
+      "name": "Alert (mock, logged)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "channel",
+              "name": "channel",
+              "value": "alert (mock: logged, not sent)",
+              "type": "string"
+            },
+            {
+              "id": "workflow",
+              "name": "workflow",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "failedNode",
+              "name": "failedNode",
+              "value": "={{ $json.execution?.lastNodeExecuted ?? \"(trigger)\" }}",
+              "type": "string"
+            },
+            {
+              "id": "error",
+              "name": "error",
+              "value": "={{ $json.execution?.error?.message ?? $json.trigger?.error?.message }}",
+              "type": "string"
+            },
+            {
+              "id": "mode",
+              "name": "mode",
+              "value": "={{ $json.execution?.mode ?? $json.trigger?.mode }}",
+              "type": "string"
+            },
+            {
+              "id": "executionUrl",
+              "name": "executionUrl",
+              "value": "={{ $json.execution?.url ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "at",
+              "name": "at",
+              "value": "={{ $now.toUTC().toISO() }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "notes": "Like the notifications, the alert is a logged mock. It carries only the workflow, node, error message and a link to the failed run: no loan or user data."
+    }
+  ],
+  "connections": {
+    "When a LendLoop workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Alert (mock, logged)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

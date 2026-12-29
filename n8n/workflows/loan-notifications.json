@@ -39,7 +39,9 @@
         "options": {
           "keepSource": "json"
         }
-      }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Unreadable body (e.g. multipart): error output -> 401, so junk requests never fail the run or raise alerts."
     },
     {
       "id": "b6a7c1f0-0003-4c1e-9a10-000000000003",
@@ -115,7 +117,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        900,
+        1140,
         -100
       ],
       "parameters": {
@@ -165,7 +167,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1120,
+        1360,
         -100
       ],
       "parameters": {
@@ -192,6 +194,72 @@
           "responseCode": 401
         }
       }
+    },
+    {
+      "id": "b6a7c1f0-0008-4c1e-9a10-000000000008",
+      "name": "Complete event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "complete",
+              "leftValue": "={{ [\"loan.requested\", \"loan.approved\", \"loan.declined\", \"loan.returned\"].includes($json.body?.event) && !!$json.body.toolName && !!$json.body.startDate && !!$json.body.endDate && !!$json.body.recipient?.firstName && !!$json.body.recipient?.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Signed but incomplete means a bug in Convex: refuse it and fail the run, so the error workflow raises an alert instead of a mock email going to nobody."
+    },
+    {
+      "id": "b6a7c1f0-0009-4c1e-9a10-000000000009",
+      "name": "422 Incomplete event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\": \"Incomplete loan event\"}",
+        "options": {
+          "responseCode": 422
+        }
+      }
+    },
+    {
+      "id": "b6a7c1f0-0010-4c1e-9a10-000000000010",
+      "name": "Fail: incomplete event",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "Signed loan event is missing fields, so no notification was sent."
+      }
     }
   ],
   "connections": {
@@ -214,6 +282,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "401 Rejected",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -232,7 +307,7 @@
       "main": [
         [
           {
-            "node": "Notification (mock email)",
+            "node": "Complete event?",
             "type": "main",
             "index": 0
           }
@@ -256,10 +331,40 @@
           }
         ]
       ]
+    },
+    "Complete event?": {
+      "main": [
+        [
+          {
+            "node": "Notification (mock email)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "422 Incomplete event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "422 Incomplete event": {
+      "main": [
+        [
+          {
+            "node": "Fail: incomplete event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "LendLoopErrors01"
   },
   "pinData": {},
   "tags": []

@@ -8,7 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-WORKFLOW_IDS=(LendLoopLoanEvts LendLoopOverdue1)
+# The error workflow first, so it is live before the workflows that report to it.
+WORKFLOW_IDS=(LendLoopErrors01 LendLoopLoanEvts LendLoopOverdue1)
 
 convex_env() {
   local value

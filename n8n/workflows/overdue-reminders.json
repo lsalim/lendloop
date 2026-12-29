@@ -462,7 +462,8 @@
   },
   "settings": {
     "executionOrder": "v1",
-    "timezone": "UTC"
+    "timezone": "UTC",
+    "errorWorkflow": "LendLoopErrors01"
   },
   "pinData": {},
   "tags": []
