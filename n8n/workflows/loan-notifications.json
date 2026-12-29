@@ -117,8 +117,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1140,
-        -100
+        1600,
+        -200
       ],
       "parameters": {
         "mode": "manual",
@@ -167,8 +167,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1360,
-        -100
+        1820,
+        -200
       ],
       "parameters": {
         "respondWith": "json",
@@ -216,7 +216,7 @@
           "conditions": [
             {
               "id": "complete",
-              "leftValue": "={{ [\"loan.requested\", \"loan.approved\", \"loan.declined\", \"loan.returned\"].includes($json.body?.event) && !!$json.body.toolName && !!$json.body.startDate && !!$json.body.endDate && !!$json.body.recipient?.firstName && !!$json.body.recipient?.email }}",
+              "leftValue": "={{ !!$json.body?.eventId && [\"loan.requested\", \"loan.approved\", \"loan.declined\", \"loan.returned\"].includes($json.body?.event) && !!$json.body.toolName && !!$json.body.startDate && !!$json.body.endDate && !!$json.body.recipient?.firstName && !!$json.body.recipient?.email }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -237,7 +237,7 @@
       "typeVersion": 1.1,
       "position": [
         1140,
-        80
+        120
       ],
       "parameters": {
         "respondWith": "json",
@@ -254,12 +254,84 @@
       "typeVersion": 1,
       "position": [
         1360,
-        80
+        120
       ],
       "parameters": {
         "errorType": "errorMessage",
         "errorMessage": "Signed loan event is missing fields, so no notification was sent."
       }
+    },
+    {
+      "id": "b6a7c1f0-0011-4c1e-9a10-000000000011",
+      "name": "Drop repeats of this eventId",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        -100
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.body.eventId }}",
+        "options": {
+          "scope": "workflow"
+        }
+      },
+      "notes": "n8n remembers each eventId (loanId:event) across runs. A Convex retry of an event already handled passes nothing on, so nobody gets the same notification twice."
+    },
+    {
+      "id": "b6a7c1f0-0012-4c1e-9a10-000000000012",
+      "name": "New event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "new",
+              "leftValue": "={{ !!$json.body?.eventId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b6a7c1f0-0013-4c1e-9a10-000000000013",
+      "name": "200 Already sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\": true, \"duplicate\": true}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notes": "200, not an error: the event was handled before, so Convex stops retrying."
     }
   ],
   "connections": {
@@ -336,7 +408,7 @@
       "main": [
         [
           {
-            "node": "Notification (mock email)",
+            "node": "Drop repeats of this eventId",
             "type": "main",
             "index": 0
           }
@@ -355,6 +427,35 @@
         [
           {
             "node": "Fail: incomplete event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop repeats of this eventId": {
+      "main": [
+        [
+          {
+            "node": "New event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New event?": {
+      "main": [
+        [
+          {
+            "node": "Notification (mock email)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "200 Already sent",
             "type": "main",
             "index": 0
           }

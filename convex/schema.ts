@@ -59,12 +59,15 @@ export default defineSchema({
     .index("by_borrower", ["borrowerId"])
     .index("by_status_end", ["status", "endDate"]),
 
-  // One row per overdue reminder. The key is loanId + date (a UTC day): the
-  // reminder mutation looks it up first and changes nothing if it exists, so
-  // a loan gets at most one reminder a day however often n8n runs.
+  // One row per overdue reminder. The key is loanId + date (a UTC day): n8n
+  // saves the row before sending (claimedAt), and nothing changes if it exists,
+  // so a loan gets at most one reminder a day however often n8n runs. After
+  // sending, n8n writes the status back (sentAt). A row with no sentAt was
+  // claimed but never confirmed sent, and the admin page shows it.
   reminders: defineTable({
     loanId: v.id("loans"),
     date: v.string(), // "YYYY-MM-DD"
-    sentAt: v.number(),
+    claimedAt: v.number(),
+    sentAt: v.optional(v.number()),
   }).index("by_loan_date", ["loanId", "date"]),
 });

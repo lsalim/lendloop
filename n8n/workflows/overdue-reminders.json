@@ -339,6 +339,104 @@
         200
       ],
       "parameters": {}
+    },
+    {
+      "id": "c1d2e3f4-0013-4a5b-8c6d-000000000013",
+      "name": "Sent-status key",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "payload",
+              "name": "payload",
+              "value": "={{ $('Reminder key (loanId + date)').item.json.payload }}",
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "name": "url",
+              "value": "={{ $('Settings and timestamp').first().json.convexSiteUrl }}/n8n/reminders/sent",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "value": "={{ Math.floor($now.toSeconds()).toString() }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c1d2e3f4-0014-4a5b-8c6d-000000000014",
+      "name": "Sign POST (sent status)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.timestamp }}.{{ $json.payload }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2Chmac1",
+          "name": "LendLoop: n8n to Convex secret"
+        }
+      }
+    },
+    {
+      "id": "c1d2e3f4-0015-4a5b-8c6d-000000000015",
+      "name": "Write back: sent",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {}
+      },
+      "notes": "Reminder status back to Convex (sentAt). Idempotent: a retry answers updated=false. Retry On Fail: 3 tries; if it still fails, the error workflow alerts and the admin page shows the reminder as not confirmed sent."
     }
   ],
   "connections": {
@@ -453,6 +551,39 @@
         [
           {
             "node": "Already reminded today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder (mock email)": {
+      "main": [
+        [
+          {
+            "node": "Sent-status key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sent-status key": {
+      "main": [
+        [
+          {
+            "node": "Sign POST (sent status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign POST (sent status)": {
+      "main": [
+        [
+          {
+            "node": "Write back: sent",
             "type": "main",
             "index": 0
           }

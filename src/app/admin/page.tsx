@@ -147,14 +147,15 @@ function AdminTables() {
           <p className="text-muted">No loans yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-separate border-spacing-0">
+            <table className="w-full min-w-[900px] border-separate border-spacing-0">
               <thead>
                 <tr>
-                  <th scope="col" className={`${th} w-[26%]`}>Tool</th>
-                  <th scope="col" className={`${th} w-[20%]`}>Lender</th>
-                  <th scope="col" className={`${th} w-[14%]`}>Borrower</th>
-                  <th scope="col" className={`${th} w-[26%]`}>Dates</th>
-                  <th scope="col" className={`${th} w-[14%]`}>Status</th>
+                  <th scope="col" className={`${th} w-[20%]`}>Tool</th>
+                  <th scope="col" className={`${th} w-[13%]`}>Lender</th>
+                  <th scope="col" className={`${th} w-[13%]`}>Borrower</th>
+                  <th scope="col" className={`${th} w-[20%]`}>Dates</th>
+                  <th scope="col" className={`${th} w-[11%]`}>Status</th>
+                  <th scope="col" className={`${th} w-[23%]`}>Automation</th>
                 </tr>
               </thead>
               <tbody>
@@ -174,6 +175,9 @@ function AdminTables() {
                       <td className={`${td} font-medium ${STATUS_COLORS[status] ?? "text-muted"}`}>
                         {status}
                       </td>
+                      <td className={`${td} text-sm`}>
+                        <AutomationIssues loan={loan} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -183,5 +187,29 @@ function AdminTables() {
         )}
       </section>
     </>
+  );
+}
+
+type AdminLoan = NonNullable<ReturnType<typeof useQuery<typeof api.admin.listLoans>>>[number];
+
+/** Failed notifications and unconfirmed reminders: what an admin should follow up. */
+function AutomationIssues({ loan }: { loan: AdminLoan }) {
+  const failure = loan.notifyFailure;
+  if (failure === null && loan.unconfirmedReminder === null) {
+    return <span className="text-muted">OK</span>;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      {failure !== null && (
+        <span className="font-medium text-danger" title={failure.error}>
+          Notification failed: {failure.event.replace("loan.", "")}, {failure.attempts} tries
+        </span>
+      )}
+      {loan.unconfirmedReminder !== null && (
+        <span className="font-medium text-warn">
+          Reminder for {formatDay(loan.unconfirmedReminder)} not confirmed sent
+        </span>
+      )}
+    </div>
   );
 }

@@ -70,8 +70,8 @@ early if one is missing. No secret is in the repo; `.env*` files are gitignored 
 
 1. Next.js renders the UI; Clerk signs people in; every read and write is a Convex function that gets the user from the Clerk session.
 2. Convex stores users, tools, loans and reminders. Permission rules and the overlapping-dates check run inside mutations, which are transactions.
-3. A loan change queues a Convex action that POSTs a signed event to n8n workflow 1, which logs the mock email. Up to 3 retries, then the failure is saved on the loan.
-4. n8n workflow 2 runs daily: a signed GET for overdue loans, then a signed POST per loan to save the reminder (key: loanId + date), and a mock email only if it was new.
+3. A loan change queues a Convex action that POSTs a signed event to n8n workflow 1, which logs the mock email. Up to 3 retries, then the failure is saved on the loan and shown on the admin page. n8n drops an event key it has seen, so a retry never notifies twice.
+4. n8n workflow 2 runs daily: a signed GET for overdue loans, then per loan a signed POST to save the reminder (key: loanId + date), the mock email only if it was new, and a signed POST writing back that it was sent.
 5. n8n workflow 3 is the error workflow: any failed run of 1 or 2 logs an alert with a link to that run.
 
 ## 4. Security and data minimization
@@ -81,16 +81,17 @@ early if one is missing. No secret is in the repo; `.env*` files are gitignored 
 - **Signed out**, the public query returns `{ name, category }` and nothing else (a test checks the exact shape). Signed in, people see an owner's first name, never an email.
 - **Loans:** overlapping dates are checked inside the approve mutation, so two approvals can't both win. A late tool stays unavailable and can't be deleted by its owner until it's marked returned.
 - **Signed requests both ways:** HMAC-SHA256 over `timestamp.body` (or `timestamp.path` for the GET), one secret per direction, refused when older than 5 minutes. Convex compares in constant time. Bad, stale or unsigned requests get 401 on both sides, and n8n turns unreadable input into a 401 instead of a failed run.
-- **n8n gets the minimum:** event, tool name, dates, and the recipient's first name and email (plus loanId and date for the reminder key). Alerts carry no loan or user data.
+- **n8n gets the minimum:** event, tool name, dates, and the recipient's first name and email, plus the keys it needs: `eventId` (loanId + event) to drop repeats, and loanId + date for reminders. Alerts carry no loan or user data.
 - **Secrets** live in Convex env and n8n's encrypted credentials. The setup script moves them over stdin, so they're never in a file or on a command line. Workflow JSON only references credentials. n8n listens on 127.0.0.1 only.
-- **Reminders are idempotent:** the reminder is saved before it's sent, and Convex answers `created: false` if that loan + date exists, so retries or a second run send nothing.
+- **No duplicates on retry:** a reminder is saved before it's sent, and Convex answers `created: false` if that loan + date exists, so a retry or a second run sends nothing. Writing back "sent" twice changes nothing. Each notification carries an `eventId` that stays the same across retries, and n8n's Remove Duplicates node sends each one once.
+- **No silent failures:** a failed n8n run triggers the error workflow. If n8n is down, Convex saves the failure on the loan. The admin page's *Automation* column shows failed notifications and reminders that were saved but never confirmed sent.
 
 ## 5. What I'd change for production
 
 - **Hosting:** `npx convex deploy` to Convex cloud, a Clerk production instance, and n8n on HTTPS (n8n Cloud or behind a TLS proxy) with Postgres, `N8N_SECURE_COOKIE=true` and a backed-up `N8N_ENCRYPTION_KEY`. Webhook and site URLs come from env.
 - **Real delivery:** an email provider (e.g. Resend) in place of the mock nodes, and alerts to Slack or on-call instead of a log.
 - **Stronger signatures in n8n:** n8n compares signatures with a plain string check; use `crypto.timingSafeEqual` in a Code node (needs external task runners). Add a nonce store against replays inside the 5-minute window, and accept old + new secrets while rotating.
-- **Durable retries:** a Convex workpool with backoff instead of self-scheduled retries; show `notifyFailure` on the admin page with a resend button.
+- **Durable retries:** a Convex workpool with backoff instead of self-scheduled retries, and a resend button next to the failures the admin page shows. With real email, mark an event or reminder as handled only after the provider accepts it; with the mock, at most once is the safe choice.
 - **Data retention:** n8n execution logs hold names and emails, so prune them (`EXECUTIONS_DATA_MAX_AGE`) or don't save successful runs.
 - **Product gaps** left out on purpose: real emails, pagination, search, rate limits on requests, time zones (dates are UTC days).
 

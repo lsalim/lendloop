@@ -11,8 +11,13 @@ export const loanEventValidator = v.union(
 );
 export type LoanEvent = Infer<typeof loanEventValidator>;
 
-/** Everything n8n gets. Nothing else about the loan or the people leaves Convex. */
+/**
+ * Everything n8n gets. Nothing else about the loan or the people leaves Convex.
+ * eventId ("loanId:event") is the same on every retry; each event happens at
+ * most once per loan, so n8n drops an eventId it has seen and sends nothing twice.
+ */
 export const notificationValidator = v.object({
+  eventId: v.string(),
   event: loanEventValidator,
   toolName: v.string(),
   startDate: v.string(),
@@ -38,6 +43,7 @@ export async function queueLoanEvent(
   ]);
   if (recipient === null) return;
   const notification: Notification = {
+    eventId: `${loan._id}:${event}`,
     event,
     toolName: tool?.name ?? "Removed tool",
     startDate: loan.startDate,

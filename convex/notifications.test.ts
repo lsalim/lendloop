@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verify } from "./lib/hmac";
 import { MAX_RETRIES } from "./notifications";
 import schema from "./schema";
@@ -73,13 +73,15 @@ async function annLendsToBen() {
 
 describe("loan notifications to n8n", () => {
   test("a new request sends the owner only event, tool name, dates, first name and email", async () => {
-    const { deliver } = await annLendsToBen();
+    const { loanId, deliver } = await annLendsToBen();
     await deliver();
 
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(N8N_URL);
-    // Exactly these keys: no ids, descriptions, roles or the borrower's details.
+    // Exactly these keys: no descriptions, roles or the borrower's details.
+    // eventId is the key n8n uses to drop a repeat.
     expect(JSON.parse(sent[0].body)).toStrictEqual({
+      eventId: `${loanId}:loan.requested`,
       event: "loan.requested",
       toolName: "Cordless drill",
       ...dates,
@@ -159,6 +161,23 @@ describe("loan notifications to n8n", () => {
     expect(loan?.status).toBe("pending"); // the request itself still stands
   });
 
+  test("a failed notification shows on the admin page, and only there", async () => {
+    answers = [500];
+    const { t, ben, loanId, deliver } = await annLendsToBen();
+    await deliver();
+
+    const admin = t.withIdentity({ tokenIdentifier: "https://test.local|ann" });
+    await t.mutation(internal.users.setRole, { email: "ann@test.local", role: "admin" });
+    const [row] = await admin.query(api.admin.listLoans, {});
+    expect(row).toMatchObject({
+      _id: loanId,
+      notifyFailure: { event: "loan.requested", attempts: 1 + MAX_RETRIES, error: "n8n answered 500" },
+    });
+    // People's own views don't carry it.
+    const [mine] = await ben.query(api.loans.myRequests, {});
+    expect(mine).not.toHaveProperty("notifyFailure");
+  });
+
   test("a retry that gets through saves no failure", async () => {
     answers = [503, 503, 200];
     const { t, loanId, deliver } = await annLendsToBen();
@@ -167,7 +186,9 @@ describe("loan notifications to n8n", () => {
     expect(sent).toHaveLength(3);
     const loan = await t.run((ctx) => ctx.db.get("loans", loanId));
     expect(loan?.notifyFailure).toBeUndefined();
-    // Each retry is signed afresh, with its own timestamp.
+    // Each retry is signed afresh, with its own timestamp, but carries the same
+    // eventId, so n8n can tell a retry from a new event and send it once.
     expect(new Set(sent.map((s) => s.headers.get(TIMESTAMP_HEADER))).size).toBe(3);
+    expect(new Set(bodies().map((b) => b.eventId))).toEqual(new Set([`${loanId}:loan.requested`]));
   });
 });

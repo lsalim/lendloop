@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { sign, SIGNATURE_HEADER, signedHeaders, TIMESTAMP_HEADER } from "./lib/hmac";
 import schema from "./schema";
@@ -30,6 +31,12 @@ async function setup() {
       });
     const ann = await user("Ann");
     const ben = await user("Ben");
+    await ctx.db.insert("users", {
+      tokenIdentifier: "https://test.local|Ada",
+      firstName: "Ada",
+      email: "ada@test.local",
+      role: "admin",
+    });
     const tool = (name: string) =>
       ctx.db.insert("tools", { ownerId: ann, name, description: "", category: "garden", condition: "good" });
     const loan = (toolId: Id<"tools">, status: "approved" | "returned" | "pending", startDate: string, endDate: string) =>
@@ -47,24 +54,33 @@ async function setup() {
       method: "GET",
       headers: headers ?? (await signedHeaders(SECRET, "/n8n/overdue", Date.now())),
     });
-  const postReminder = async (body: string, secret = SECRET, signedBody = body) =>
-    t.fetch("/n8n/reminders", {
+  const post = async (path: string, body: string, secret = SECRET, signedBody = body) =>
+    t.fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json", ...(await signedHeaders(secret, signedBody, Date.now())) },
       body,
     });
-  /** What the n8n workflow does: get the list, record each, send if created. */
+  const postReminder = (body: string, secret?: string, signedBody?: string) =>
+    post("/n8n/reminders", body, secret, signedBody);
+  const postSent = (body: string, secret?: string, signedBody?: string) =>
+    post("/n8n/reminders/sent", body, secret, signedBody);
+  /** What the n8n workflow does: get the list, save each, send if new, write back "sent". */
   async function runWorkflow() {
     const { reminders } = await (await getOverdue()).json();
     let sent = 0;
     for (const r of reminders) {
-      const res = await postReminder(JSON.stringify({ loanId: r.loanId, date: r.date }));
-      if ((await res.json()).created) sent++;
+      const key = JSON.stringify({ loanId: r.loanId, date: r.date });
+      if (!(await (await postReminder(key)).json()).created) continue;
+      sent++; // the mock email
+      expect((await postSent(key)).status).toBe(200);
     }
     return sent;
   }
   const savedReminders = () => t.run((ctx) => ctx.db.query("reminders").collect());
-  return { t, ...ids, getOverdue, postReminder, runWorkflow, savedReminders };
+  const admin = t.withIdentity({ tokenIdentifier: "https://test.local|Ada" });
+  const adminLoan = async (loanId: Id<"loans">) =>
+    (await admin.query(api.admin.listLoans, {})).find((l) => l._id === loanId);
+  return { t, ...ids, getOverdue, postReminder, postSent, runWorkflow, savedReminders, adminLoan };
 }
 
 describe("overdue reminders", () => {
@@ -102,7 +118,10 @@ describe("overdue reminders", () => {
     const { runWorkflow, savedReminders, getOverdue } = await setup();
     expect(await runWorkflow()).toBe(1);
     expect(await runWorkflow()).toBe(0);
-    expect(await savedReminders()).toHaveLength(1);
+    const saved = await savedReminders();
+    expect(saved).toHaveLength(1);
+    // Saved before sending, and the status written back after.
+    expect(saved[0]).toMatchObject({ date: "2027-01-10", claimedAt: expect.any(Number), sentAt: expect.any(Number) });
     // The second run doesn't even see the loan: it was reminded today.
     expect(await (await getOverdue()).json()).toStrictEqual({ reminders: [] });
   });
@@ -142,6 +161,40 @@ describe("overdue reminders", () => {
     expect((await postReminder(JSON.stringify({ loanId: late, date: "soon" }))).status).toBe(400);
     expect((await postReminder(JSON.stringify({ loanId: "nope", date: "2027-01-10" }))).status).toBe(404);
     expect((await postReminder(JSON.stringify({ loanId: ben, date: "2027-01-10" }))).status).toBe(404); // a user id
+    expect(await savedReminders()).toHaveLength(0);
+  });
+
+  test("a reminder saved but never confirmed sent shows on the admin page, and isn't sent twice", async () => {
+    const { late, postReminder, postSent, runWorkflow, adminLoan } = await setup();
+    const key = JSON.stringify({ loanId: late, date: "2027-01-10" });
+    expect(await adminLoan(late)).toMatchObject({ unconfirmedReminder: null });
+
+    // n8n saved it, then failed before sending (the error workflow alerts on that).
+    expect(await (await postReminder(key)).json()).toStrictEqual({ created: true });
+    expect(await adminLoan(late)).toMatchObject({ unconfirmedReminder: "2027-01-10" });
+    expect(await runWorkflow()).toBe(0); // still at most one a day
+
+    expect(await (await postSent(key)).json()).toStrictEqual({ updated: true });
+    expect(await adminLoan(late)).toMatchObject({ unconfirmedReminder: null });
+  });
+
+  test("writing back 'sent' again changes nothing", async () => {
+    const { late, postReminder, postSent, savedReminders } = await setup();
+    const key = JSON.stringify({ loanId: late, date: "2027-01-10" });
+    await postReminder(key);
+    expect(await (await postSent(key)).json()).toStrictEqual({ updated: true });
+    const [first] = await savedReminders();
+
+    vi.setSystemTime(new Date("2027-01-10T09:02:00Z")); // a retry from n8n
+    expect(await (await postSent(key)).json()).toStrictEqual({ updated: false });
+    expect(await savedReminders()).toStrictEqual([first]);
+  });
+
+  test("writing back 'sent' needs a valid signature and a saved reminder", async () => {
+    const { late, postSent, savedReminders } = await setup();
+    const key = JSON.stringify({ loanId: late, date: "2027-01-10" });
+    expect((await postSent(key, "wrong-secret")).status).toBe(401);
+    expect((await postSent(key)).status).toBe(404); // nothing saved for that loan and day
     expect(await savedReminders()).toHaveLength(0);
   });
 });

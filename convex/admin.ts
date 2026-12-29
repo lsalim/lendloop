@@ -35,7 +35,12 @@ export const listTools = query({
   },
 });
 
-/** Every loan, newest first, with first names only. */
+/**
+ * Every loan, newest first, with first names only. Also what went wrong with
+ * its automation, so failures are never silent: a notification n8n never got
+ * (after Convex's retries), and the latest reminder if n8n saved it but never
+ * wrote back that it was sent.
+ */
 export const listLoans = query({
   args: {},
   handler: async (ctx) => {
@@ -45,7 +50,16 @@ export const listLoans = query({
     const tools = await Promise.all(toolIds.map((id) => ctx.db.get("tools", id)));
     const toolNames = new Map(toolIds.map((id, i) => [id, tools[i]?.name ?? "Removed tool"]));
     const people = await usersById(ctx, loans.flatMap((l) => [l.ownerId, l.borrowerId]));
-    return loans.map((l) => ({
+    const latestReminders = await Promise.all(
+      loans.map((l) =>
+        ctx.db
+          .query("reminders")
+          .withIndex("by_loan_date", (q) => q.eq("loanId", l._id))
+          .order("desc")
+          .first(),
+      ),
+    );
+    return loans.map((l, i) => ({
       _id: l._id,
       toolName: toolNames.get(l.toolId)!,
       lenderFirstName: people.get(l.ownerId)?.firstName ?? "Unknown",
@@ -53,6 +67,9 @@ export const listLoans = query({
       startDate: l.startDate,
       endDate: l.endDate,
       status: l.status,
+      notifyFailure: l.notifyFailure ?? null,
+      unconfirmedReminder:
+        latestReminders[i] && latestReminders[i].sentAt === undefined ? latestReminders[i].date : null,
     }));
   },
 });
